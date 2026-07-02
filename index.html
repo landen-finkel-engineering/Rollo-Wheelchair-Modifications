@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>World Cup Tracker</title>
+<meta name="description" content="Live scores, group standings and knockout bracket for the FIFA World Cup 2026.">
+<meta name="theme-color" content="#0b1020">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="World Cup">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/trophy.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<style>
+  :root {
+    --bg: #0b1020;
+    --bg-card: #141b30;
+    --bg-card-2: #1a2340;
+    --border: #263153;
+    --text: #eef1fa;
+    --text-dim: #9aa5c4;
+    --gold: #f5c542;
+    --gold-dim: #b8923a;
+    --live: #ff4d5e;
+    --green: #3ecf8e;
+    --sat: env(safe-area-inset-top, 0px);
+    --sab: env(safe-area-inset-bottom, 0px);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { height: 100%; }
+  body {
+    min-height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    padding-bottom: calc(64px + var(--sab));
+    overscroll-behavior-y: contain;
+  }
+
+  /* ---------- Header ---------- */
+  header {
+    position: sticky; top: 0; z-index: 20;
+    padding: calc(10px + var(--sat)) 16px 10px;
+    background: linear-gradient(180deg, #121a33 0%, #0e1428 100%);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 10px;
+  }
+  header .logo { width: 30px; height: 30px; flex: none; }
+  header h1 { font-size: 17px; font-weight: 700; letter-spacing: .2px; flex: 1; line-height: 1.15; }
+  header h1 small { display: block; font-size: 11px; font-weight: 500; color: var(--text-dim); }
+  #refreshBtn {
+    background: var(--bg-card-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
+    display: flex; align-items: center; gap: 6px;
+  }
+  #refreshBtn:active { transform: scale(.96); }
+  #refreshBtn.spinning svg { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #updatedAt { font-size: 10px; color: var(--text-dim); text-align: right; }
+
+  /* ---------- Bottom tab bar ---------- */
+  nav {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 20;
+    display: flex;
+    background: rgba(14, 20, 40, .96);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border-top: 1px solid var(--border);
+    padding-bottom: var(--sab);
+  }
+  nav button {
+    flex: 1; background: none; border: none; color: var(--text-dim);
+    font: inherit; font-size: 11px; font-weight: 600; cursor: pointer;
+    padding: 8px 0 9px; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  }
+  nav button svg { width: 22px; height: 22px; }
+  nav button.active { color: var(--gold); }
+
+  /* ---------- Layout ---------- */
+  main { max-width: 640px; margin: 0 auto; padding: 12px 12px 24px; }
+  .tab { display: none; }
+  .tab.active { display: block; }
+
+  .banner {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 18px 16px; margin: 10px 0; font-size: 14px; color: var(--text-dim);
+    text-align: center; line-height: 1.5;
+  }
+  .banner .big { font-size: 34px; display: block; margin-bottom: 8px; }
+  .banner button {
+    margin-top: 12px; background: var(--gold); color: #23200f; border: none;
+    border-radius: 10px; padding: 10px 22px; font-size: 14px; font-weight: 700; cursor: pointer;
+  }
+
+  .skel { border-radius: 14px; height: 74px; margin: 8px 0;
+    background: linear-gradient(100deg, var(--bg-card) 40%, var(--bg-card-2) 50%, var(--bg-card) 60%);
+    background-size: 200% 100%; animation: shimmer 1.4s infinite; }
+  @keyframes shimmer { from { background-position: 120% 0; } to { background-position: -80% 0; } }
+
+  /* ---------- Match cards ---------- */
+  .dateHead {
+    position: sticky; top: calc(51px + var(--sat)); z-index: 10;
+    font-size: 12px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase;
+    color: var(--text-dim); padding: 12px 4px 6px;
+    background: linear-gradient(180deg, var(--bg) 75%, transparent);
+  }
+  .dateHead.today { color: var(--gold); }
+  .match {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 10px 12px; margin: 8px 0;
+  }
+  .match.live { border-color: rgba(255, 77, 94, .55); }
+  .match .meta {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 11px; color: var(--text-dim); margin-bottom: 8px;
+  }
+  .match .meta .tag {
+    background: var(--bg-card-2); border: 1px solid var(--border);
+    padding: 2px 8px; border-radius: 999px; font-weight: 600;
+  }
+  .statusTxt { font-weight: 600; }
+  .statusTxt.live { color: var(--live); display: flex; align-items: center; gap: 5px; }
+  .statusTxt.live::before {
+    content: ""; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--live); animation: pulse 1.2s infinite;
+  }
+  @keyframes pulse { 50% { opacity: .3; } }
+  .statusTxt.ft { color: var(--green); }
+  .row { display: flex; align-items: center; gap: 10px; padding: 3px 0; }
+  .row img, .row .noLogo { width: 26px; height: 26px; flex: none; }
+  .row img { object-fit: contain; }
+  .row .noLogo {
+    border-radius: 50%; background: var(--bg-card-2); border: 1px solid var(--border);
+    font-size: 9px; font-weight: 700; color: var(--text-dim);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .row .tname { flex: 1; font-size: 15px; font-weight: 600; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .score { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 22px; text-align: right; }
+  .row.winner .tname, .row.winner .score { color: var(--gold); }
+  .row.loser .tname, .row.loser .score { color: var(--text-dim); }
+  .shootout { font-size: 12px; color: var(--text-dim); font-weight: 600; margin-left: 4px; }
+  .venue { font-size: 11px; color: var(--text-dim); margin-top: 7px; }
+
+  /* ---------- Filter chips ---------- */
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 8px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips button {
+    flex: none; background: var(--bg-card); border: 1px solid var(--border); color: var(--text-dim);
+    border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .chips button.active { background: var(--gold); border-color: var(--gold); color: #23200f; }
+
+  /* ---------- Groups ---------- */
+  .group {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px;
+    margin: 10px 0; overflow: hidden;
+  }
+  .group h2 {
+    font-size: 14px; font-weight: 700; padding: 11px 14px 9px;
+    background: var(--bg-card-2); border-bottom: 1px solid var(--border);
+    color: var(--gold);
+  }
+  .group table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .group th, .group td { padding: 8px 6px; text-align: center; font-variant-numeric: tabular-nums; }
+  .group th { color: var(--text-dim); font-size: 10px; font-weight: 700; letter-spacing: .5px; }
+  .group th:first-child, .group td:first-child { text-align: left; padding-left: 14px; width: 46%; }
+  .group td:last-child, .group th:last-child { padding-right: 14px; font-weight: 800; }
+  .group tr + tr td { border-top: 1px solid rgba(38, 49, 83, .5); }
+  .group .teamCell { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .group .teamCell img, .group .teamCell .noLogo { width: 20px; height: 20px; flex: none; }
+  .group .teamCell .noLogo { border-radius: 50%; background: var(--bg-card-2); border: 1px solid var(--border);
+    font-size: 7px; font-weight: 700; color: var(--text-dim); display: flex; align-items: center; justify-content: center; }
+  .group .teamCell span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .group tr.q td:first-child { box-shadow: inset 3px 0 0 var(--green); }
+  .legend { font-size: 11px; color: var(--text-dim); padding: 10px 4px 0; line-height: 1.5; }
+  .legend i { display: inline-block; width: 10px; height: 10px; background: var(--green); border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+
+  /* ---------- Bracket ---------- */
+  .roundHead {
+    font-size: 13px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase;
+    color: var(--gold); padding: 16px 4px 4px; display: flex; align-items: center; gap: 8px;
+  }
+  .roundHead::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+  .final .match { border-color: var(--gold-dim); background: linear-gradient(160deg, #1d2135, #141b30); }
+</style>
+</head>
+<body>
+
+<header>
+  <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+    <path fill="#f5c542" d="M14 8h36v6h8c0 12-6 19-13 21a12 12 0 0 1-6 4v6h6a4 4 0 0 1 4 4v3H15v-3a4 4 0 0 1 4-4h6v-6a12 12 0 0 1-6-4C12 33 6 26 6 14h8V8zm-3 11c.6 6.3 3.5 10.5 7.4 12.4A32 32 0 0 1 14 19h-3zm42 0h-3a32 32 0 0 1-4.4 12.4C49.5 29.5 52.4 25.3 53 19z"/>
+  </svg>
+  <h1>World Cup 2026<small id="phaseLabel">Live scores &amp; standings</small></h1>
+  <div>
+    <button id="refreshBtn" type="button" aria-label="Refresh">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg>
+    </button>
+    <div id="updatedAt"></div>
+  </div>
+</header>
+
+<main>
+  <section id="tab-matches" class="tab active">
+    <div class="chips" id="matchChips">
+      <button data-f="today" class="active">Today</button>
+      <button data-f="live">Live</button>
+      <button data-f="upcoming">Upcoming</button>
+      <button data-f="finished">Finished</button>
+      <button data-f="all">All</button>
+    </div>
+    <div id="matchesList"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+  </section>
+
+  <section id="tab-groups" class="tab">
+    <div id="groupsList"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+    <p class="legend"><i></i>Top two in each group advance, plus the eight best third-placed teams.</p>
+  </section>
+
+  <section id="tab-bracket" class="tab">
+    <div id="bracketList"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+  </section>
+</main>
+
+<nav>
+  <button data-tab="matches" class="active" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7.2 16 10l-1.5 4.6h-5L8 10z" fill="currentColor" stroke="none"/></svg>
+    Matches
+  </button>
+  <button data-tab="groups" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16M4 10h16M4 15h16M4 20h10" stroke-linecap="round"/></svg>
+    Groups
+  </button>
+  <button data-tab="bracket" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 5h5v5H3zM3 14h5v5H3zM8 7.5h4v9H8M12 12h4M16 9.5h5v5h-5"/></svg>
+    Bracket
+  </button>
+</nav>
+
+<script>
+"use strict";
+
+/* ================= Config ================= */
+const API = "https://site.api.espn.com/apis/site/v2/sports/soccer/fifa.world";
+const TOURN_START = "20260611", TOURN_END = "20260719";
+const SCOREBOARD_URL = `${API}/scoreboard?dates=${TOURN_START}-${TOURN_END}&limit=400`;
+const STANDINGS_URL = "https://site.api.espn.com/apis/v2/sports/soccer/fifa.world/standings?season=2026";
+const LS_SB = "wc26:scoreboard", LS_ST = "wc26:standings";
+
+const KO_ROUNDS = [
+  { re: /round of 32/i, label: "Round of 32", order: 1 },
+  { re: /round of 16/i, label: "Round of 16", order: 2 },
+  { re: /quarter/i,     label: "Quarterfinals", order: 3 },
+  { re: /semi/i,        label: "Semifinals", order: 4 },
+  { re: /third/i,       label: "Third Place", order: 5 },
+  { re: /final/i,       label: "Final", order: 6 },
+];
+// Date-based fallback when ESPN's round note is missing (official 2026 calendar).
+const KO_DATES = [
+  ["2026-06-28", "2026-07-03", 1], ["2026-07-04", "2026-07-07", 2],
+  ["2026-07-09", "2026-07-11", 3], ["2026-07-14", "2026-07-15", 4],
+  ["2026-07-18", "2026-07-18", 5], ["2026-07-19", "2026-07-19", 6],
+];
+
+/* ================= State ================= */
+let matches = [];       // normalized events
+let groups = [];        // normalized standings
+let matchFilter = "today";
+let refreshTimer = null;
+
+/* ================= Utilities ================= */
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+
+function localDayKey(iso) {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+}
+const todayKey = () => localDayKey(new Date().toISOString());
+const fmtDay = (key) => new Date(key + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+const fmtTime = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+
+function logoHTML(team, cls) {
+  if (team.logo) return `<img src="${esc(team.logo)}" alt="" loading="lazy" onerror="this.outerHTML='<div class=&quot;noLogo ${cls||""}&quot;>${esc(team.abbr)}</div>'">`;
+  return `<div class="noLogo">${esc(team.abbr)}</div>`;
+}
+
+/* ================= Normalizers (defensive: ESPN fields vary) ================= */
+function normalizeEvent(evt) {
+  const comp = evt.competitions?.[0] || {};
+  const note = comp.notes?.[0]?.headline || evt.note || "";
+  const state = evt.status?.type?.state || comp.status?.type?.state || "pre"; // pre | in | post
+
+  const teams = (comp.competitors || []).map(c => ({
+    homeAway: c.homeAway,
+    name: c.team?.shortDisplayName || c.team?.displayName || c.team?.name || "TBD",
+    abbr: (c.team?.abbreviation || "?").slice(0, 3),
+    logo: c.team?.logo || c.team?.logos?.[0]?.href || "",
+    score: c.score ?? "",
+    shootoutScore: c.shootoutScore ?? null,
+    winner: c.winner === true,
+  }));
+  teams.sort((a, b) => (a.homeAway === "home" ? -1 : 1) - (b.homeAway === "home" ? -1 : 1));
+  const home = teams[0] || { name: "TBD", abbr: "?", score: "" };
+  const away = teams[1] || { name: "TBD", abbr: "?", score: "" };
+
+  // Round / group classification
+  let round = { type: "group", group: null, label: "Group Stage", order: 0 };
+  const g = note.match(/group\s+([A-L])\b/i);
+  if (g) {
+    round = { type: "group", group: g[1].toUpperCase(), label: "Group " + g[1].toUpperCase(), order: 0 };
+  } else {
+    const ko = KO_ROUNDS.find(r => r.re.test(note));
+    if (ko) round = { type: "ko", label: ko.label, order: ko.order };
+    else {
+      const day = localDayKey(evt.date);
+      const hit = KO_DATES.find(([a, b]) => day >= a && day <= b);
+      if (hit) {
+        const kr = KO_ROUNDS.find(r => r.order === hit[2]);
+        round = { type: "ko", label: kr.label, order: kr.order };
+      }
+    }
+  }
+
+  return {
+    id: evt.id,
+    date: evt.date,
+    dayKey: localDayKey(evt.date),
+    state,
+    statusDetail: evt.status?.type?.shortDetail || evt.status?.type?.detail || "",
+    clock: evt.status?.displayClock || "",
+    venue: comp.venue ? [comp.venue.fullName, comp.venue.address?.city].filter(Boolean).join(" · ") : "",
+    round, home, away,
+  };
+}
+
+function normalizeStandings(json) {
+  const kids = json?.children || json?.groups || [];
+  return kids.map(ch => {
+    const entries = ch.standings?.entries || ch.entries || [];
+    return {
+      name: ch.name || ch.displayName || "Group",
+      rows: entries.map(e => {
+        const stats = {};
+        for (const s of e.stats || []) stats[s.name || s.type] = s.value ?? s.displayValue;
+        const num = (...keys) => { for (const k of keys) if (stats[k] != null) return Number(stats[k]); return 0; };
+        return {
+          name: e.team?.shortDisplayName || e.team?.displayName || "?",
+          abbr: (e.team?.abbreviation || "?").slice(0, 3),
+          logo: e.team?.logos?.[0]?.href || e.team?.logo || "",
+          gp: num("gamesPlayed"), w: num("wins"), d: num("ties", "draws"), l: num("losses"),
+          gd: num("pointDifferential", "goalDifferential"), pts: num("points", "total"),
+        };
+      }).sort((a, b) => b.pts - a.pts || b.gd - a.gd),
+    };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/* ================= Data loading ================= */
+async function fetchJSON(url) {
+  const res = await fetch(url, { headers: { Accept: "application/json" } });
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return res.json();
+}
+
+function loadCache(key) {
+  try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
+}
+function saveCache(key, data) {
+  try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), data })); } catch {}
+}
+
+async function refresh(manual) {
+  const btn = $("#refreshBtn");
+  btn.classList.add("spinning");
+  let sbOk = false, stOk = false;
+
+  try {
+    const sb = await fetchJSON(SCOREBOARD_URL);
+    matches = (sb.events || []).map(normalizeEvent).sort((a, b) => new Date(a.date) - new Date(b.date));
+    saveCache(LS_SB, sb);
+    sbOk = true;
+  } catch (e) { console.warn("scoreboard fetch failed", e); }
+
+  try {
+    const st = await fetchJSON(STANDINGS_URL);
+    groups = normalizeStandings(st);
+    saveCache(LS_ST, st);
+    stOk = true;
+  } catch (e) { console.warn("standings fetch failed", e); }
+
+  if (sbOk || stOk) {
+    $("#updatedAt").textContent = "Updated " + new Date().toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  } else if (manual) {
+    $("#updatedAt").textContent = "Couldn't reach live data";
+  }
+  btn.classList.remove("spinning");
+  renderAll(!sbOk && !stOk);
+  scheduleAutoRefresh();
+}
+
+function loadFromCache() {
+  const sb = loadCache(LS_SB), st = loadCache(LS_ST);
+  if (sb?.data?.events) {
+    matches = sb.data.events.map(normalizeEvent).sort((a, b) => new Date(a.date) - new Date(b.date));
+    $("#updatedAt").textContent = "Cached " + new Date(sb.t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  }
+  if (st?.data) groups = normalizeStandings(st.data);
+  if (matches.length || groups.length) renderAll(false);
+}
+
+function scheduleAutoRefresh() {
+  clearTimeout(refreshTimer);
+  const anyLive = matches.some(m => m.state === "in");
+  refreshTimer = setTimeout(() => refresh(false), anyLive ? 60_000 : 300_000);
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") refresh(false);
+  else clearTimeout(refreshTimer);
+});
+
+/* ================= Rendering ================= */
+function matchCard(m) {
+  const live = m.state === "in", done = m.state === "post";
+  let status;
+  if (live) status = `<span class="statusTxt live">${esc(m.clock || m.statusDetail || "LIVE")}</span>`;
+  else if (done) status = `<span class="statusTxt ft">${esc(m.statusDetail || "FT")}</span>`;
+  else status = `<span class="statusTxt">${esc(fmtTime(m.date))}</span>`;
+
+  const row = (t, other) => {
+    let cls = "";
+    if (done) cls = t.winner ? "winner" : (other.winner ? "loser" : "");
+    const so = t.shootoutScore != null ? `<span class="shootout">(${esc(t.shootoutScore)})</span>` : "";
+    return `<div class="row ${cls}">${logoHTML(t)}<div class="tname">${esc(t.name)}</div>${so}<div class="score">${(live || done) ? esc(t.score) : ""}</div></div>`;
+  };
+
+  return `<div class="match ${live ? "live" : ""}">
+    <div class="meta"><span class="tag">${esc(m.round.label)}</span>${status}</div>
+    ${row(m.home, m.away)}${row(m.away, m.home)}
+    ${m.venue ? `<div class="venue">${esc(m.venue)}</div>` : ""}
+  </div>`;
+}
+
+function errorBanner(extra) {
+  return `<div class="banner"><span class="big">🏆</span>
+    Couldn't load live World Cup data.<br>${extra || "Check your connection and try again."}
+    <br><button onclick="refresh(true)">Retry</button></div>`;
+}
+
+function renderMatches(failedAll) {
+  const el = $("#matchesList");
+  if (!matches.length) { el.innerHTML = failedAll ? errorBanner() : errorBanner("No matches found for the tournament window."); return; }
+
+  const tk = todayKey();
+  let list = matches;
+  if (matchFilter === "today") list = matches.filter(m => m.dayKey === tk);
+  else if (matchFilter === "live") list = matches.filter(m => m.state === "in");
+  else if (matchFilter === "upcoming") list = matches.filter(m => m.state === "pre");
+  else if (matchFilter === "finished") list = matches.filter(m => m.state === "post").slice().reverse();
+
+  if (!list.length) {
+    const msgs = { today: "No matches today.", live: "No matches are live right now.", upcoming: "No upcoming matches — the tournament is over!", finished: "No finished matches yet." };
+    el.innerHTML = `<div class="banner"><span class="big">⚽️</span>${msgs[matchFilter] || "Nothing here."}</div>`;
+    return;
+  }
+
+  let html = "", lastDay = "";
+  for (const m of list) {
+    if (m.dayKey !== lastDay) {
+      lastDay = m.dayKey;
+      html += `<div class="dateHead ${m.dayKey === tk ? "today" : ""}">${m.dayKey === tk ? "Today · " : ""}${esc(fmtDay(m.dayKey))}</div>`;
+    }
+    html += matchCard(m);
+  }
+  el.innerHTML = html;
+}
+
+function renderGroups(failedAll) {
+  const el = $("#groupsList");
+  if (!groups.length) { el.innerHTML = errorBanner(failedAll ? "" : "Standings aren't available right now."); return; }
+  el.innerHTML = groups.map(g => `<div class="group"><h2>${esc(g.name)}</h2>
+    <table><thead><tr><th>Team</th><th>GP</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th></tr></thead><tbody>
+    ${g.rows.map((r, i) => `<tr class="${i < 2 ? "q" : ""}"><td><div class="teamCell">${logoHTML(r)}<span>${esc(r.name)}</span></div></td>
+      <td>${r.gp}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gd > 0 ? "+" : ""}${r.gd}</td><td>${r.pts}</td></tr>`).join("")}
+    </tbody></table></div>`).join("");
+}
+
+function renderBracket(failedAll) {
+  const el = $("#bracketList");
+  const ko = matches.filter(m => m.round.type === "ko");
+  if (!ko.length) {
+    el.innerHTML = matches.length
+      ? `<div class="banner"><span class="big">🏆</span>The knockout bracket appears once the Round of 32 is set.</div>`
+      : errorBanner(failedAll ? "" : "");
+    return;
+  }
+  let html = "";
+  for (let order = 1; order <= 6; order++) {
+    const rd = ko.filter(m => m.round.order === order);
+    if (!rd.length) continue;
+    const label = KO_ROUNDS.find(r => r.order === order).label;
+    html += `<div class="${order === 6 ? "final" : ""}"><div class="roundHead">${label}</div>${rd.map(matchCard).join("")}</div>`;
+  }
+  el.innerHTML = html;
+}
+
+function renderPhase() {
+  const live = matches.filter(m => m.state === "in").length;
+  const label = live
+    ? `${live} match${live > 1 ? "es" : ""} live now`
+    : "United States · Canada · Mexico";
+  $("#phaseLabel").textContent = label;
+}
+
+function renderAll(failedAll) {
+  renderMatches(failedAll);
+  renderGroups(failedAll);
+  renderBracket(failedAll);
+  renderPhase();
+}
+
+/* ================= UI wiring ================= */
+document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x === b));
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.id === "tab-" + b.dataset.tab));
+  window.scrollTo({ top: 0 });
+}));
+
+$("#matchChips").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  matchFilter = b.dataset.f;
+  document.querySelectorAll("#matchChips button").forEach(x => x.classList.toggle("active", x === b));
+  renderMatches(false);
+});
+
+$("#refreshBtn").addEventListener("click", () => refresh(true));
+
+/* ================= Boot ================= */
+loadFromCache();
+refresh(true);
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+}
+</script>
+</body>
+</html>
